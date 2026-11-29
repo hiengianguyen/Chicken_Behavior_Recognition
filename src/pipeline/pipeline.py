@@ -2,6 +2,8 @@ from src.core.context import AppContext
 
 from src.main_tracker.tracker import ChickenTracker
 from src.behavior.manager import BehaviorManager
+from src.behavior.separation_filter import SeparationFilter
+from src.behavior.standing_filter import StandingFilter
 from src.predictor.predictor import BehaviorPredictor
 from src.visualization.visualizer import Visualizer
 
@@ -35,6 +37,8 @@ class ChickenPipeline:
         self.behavior_manager = BehaviorManager()
 
         self.predictor = BehaviorPredictor(model_path=behavior_model)
+        self.standing_filter = StandingFilter()
+        self.separation_filter = SeparationFilter()
 
         # =====================================
         # STATUS
@@ -78,6 +82,8 @@ class ChickenPipeline:
         # -------------------------------------
 
         records = self.predict(records)
+        records = self.standing_filter.apply(tracks, records)
+        records = self.separation_filter.apply(tracks, records)
 
         # Convert records to dicts for StatusManager
         records_dict = [r.to_dict() for r in records]
