@@ -14,14 +14,14 @@ class BehaviorPredictor:
     LABELS = {
         0: "Normal",
         1: "Standing",
-        # 2 : "Separation"
+        2 : "Separation"
     }
 
     def __init__(
         self,
         model_path="weights/best_model.pt",
         input_size=9,
-        num_classes=2,
+        num_classes=3,
         window_size=90,
     ):
 

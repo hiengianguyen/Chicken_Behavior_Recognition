@@ -12,6 +12,7 @@ X, y = builder.build(
         ("datasets/behavior/b_6.csv", 0),
         ("datasets/behavior/normal.csv", 0),
         ("datasets/behavior/standing.csv", 1),
+        ("datasets/behavior/test_tach_dan.csv", 2)
     ]
 )
 

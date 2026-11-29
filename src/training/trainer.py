@@ -34,7 +34,7 @@ class Trainer:
         self.val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
         # Model
-        self.model = ChickenBehaviorLSTM(num_classes=2).to(self.device)
+        self.model = ChickenBehaviorLSTM(num_classes=3).to(self.device)
 
         # Loss
         self.criterion = nn.CrossEntropyLoss()
