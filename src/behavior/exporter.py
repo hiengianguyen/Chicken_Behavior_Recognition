@@ -4,6 +4,19 @@ import pandas as pd
 
 class BehaviorExporter:
 
+    COLUMNS = [
+        "frame",
+        "timestamp",
+        "track_id",
+        "x",
+        "y",
+        "speed",
+        "acceleration",
+        "direction",
+        "standing_time",
+        "separation_time",
+    ]
+
     def __init__(self, records):
 
         self.records = records
@@ -14,7 +27,10 @@ class BehaviorExporter:
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        df = pd.DataFrame([record.to_dict() for record in self.records])
+        df = pd.DataFrame(
+            [record.to_dict() for record in self.records],
+            columns=self.COLUMNS,
+        )
 
         df.to_csv(output_path, index=False)
 

@@ -12,6 +12,7 @@ class BehaviorRecord:
     acceleration: float = 0.0
     direction: float = 0.0
     standing_time: float = 0.0
+    separation_time: float = 0.0
     center_x: float = 0.0
     center_y: float = 0.0
     prediction: str = ""
@@ -23,12 +24,12 @@ class BehaviorRecord:
     def to_feature(self):
         return [
             self.timestamp,
+            self.track_id,
             self.x,
             self.y,
             self.speed,
             self.acceleration,
             self.direction,
             self.standing_time,
-            self.center_x,
-            self.center_y,
+            self.separation_time,
         ]

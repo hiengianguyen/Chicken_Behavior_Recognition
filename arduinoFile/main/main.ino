@@ -5,9 +5,9 @@
 // Pin và loại cảm biến khai báo bằng macro #define.
 #define DHTPIN A1                 // Chân DATA của DHT11
 #define DHTTYPE DHT11             // Loại cảm biến
-#define RELAY_PIN_QUAT 3          // Relay quạt
+#define FAN_PWM_PIN 3              // MOSFET quạt, chân PWM
 #define RELAY_PIN_DEN 5           // Relay đèn
-#define RELAY_PIN_HEATER 6        // Relay sưởi
+#define HEATER_PWM_PIN 11           // MOSFET sưởi, chân PWM
 #define RELAY_PIN_MIST 7          // Relay phun sương
 #define MOTOR_PIN 8               // Động cơ cấp thức ăn
 #define WINDOW_SERVO_PIN 9        // Servo cửa sổ
@@ -21,6 +21,7 @@ const int WINDOW_SERVO_OPEN_ANGLE = 90;
 const unsigned long WINDOW_MOVE_INTERVAL_MS = 20;
 const unsigned long SENSOR_INTERVAL_MS = 1000;
 const bool FLAME_SENSOR_ACTIVE_LOW = true;
+const bool BUZZER_ACTIVE_LOW = false;
 
 int windowCurrentPercent = 0; // Giả sử cửa sổ bắt đầu ở vị trí đóng.
 int windowTargetPercent = 0;
@@ -37,19 +38,19 @@ void setup() {
   Serial.setTimeout(50);
   dht.begin();
 
-  pinMode(RELAY_PIN_QUAT, OUTPUT);
+  pinMode(FAN_PWM_PIN, OUTPUT);
   pinMode(RELAY_PIN_DEN, OUTPUT);
-  pinMode(RELAY_PIN_HEATER, OUTPUT);
+  pinMode(HEATER_PWM_PIN, OUTPUT);
   pinMode(RELAY_PIN_MIST, OUTPUT);
   pinMode(MOTOR_PIN, OUTPUT);
-  pinMode(FLAME_SENSOR_PIN, INPUT);
+  pinMode(FLAME_SENSOR_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN_QUAT, LOW);
+  analogWrite(FAN_PWM_PIN, 0);
   digitalWrite(RELAY_PIN_DEN, LOW);
-  digitalWrite(RELAY_PIN_HEATER, LOW);
+  analogWrite(HEATER_PWM_PIN, 0);
   digitalWrite(RELAY_PIN_MIST, LOW);
   digitalWrite(MOTOR_PIN, LOW);
-  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(BUZZER_PIN, BUZZER_ACTIVE_LOW ? HIGH : LOW);
 
   windowServo.attach(WINDOW_SERVO_PIN);
   writeWindowServoAngle(windowCurrentPercent);
@@ -122,14 +123,14 @@ void publishSensorData() {
 }
 
 bool configDevices(String device, bool active, int power) {
-  int fanPwm = map(constrain(power, 0, 100), 0, 100, 0, 255);
+  int outputPwm = map(constrain(power, 0, 100), 0, 100, 0, 255);
 
   if (device == "fan") {
-    analogWrite(RELAY_PIN_QUAT, active ? fanPwm : 0);
+    analogWrite(FAN_PWM_PIN, active ? outputPwm : 0);
   } else if (device == "light") {
-    analogWrite(RELAY_PIN_DEN, active ? fanPwm : 0);
+    analogWrite(RELAY_PIN_DEN, active ? outputPwm : 0);
   } else if (device == "heater") {
-    digitalWrite(RELAY_PIN_HEATER, active ? HIGH : LOW);
+    analogWrite(HEATER_PWM_PIN, active ? outputPwm : 0);
   } else if (device == "mist") {
     digitalWrite(RELAY_PIN_MIST, active ? HIGH : LOW);
   } else if (device == "feed") {
@@ -159,7 +160,9 @@ void updateFireAlarmState() {
 
   digitalWrite(
       BUZZER_PIN,
-      fireDetectedCurrent && !fireAlarmSilenced ? HIGH : LOW);
+      fireDetectedCurrent && !fireAlarmSilenced
+          ? (BUZZER_ACTIVE_LOW ? LOW : HIGH)
+          : (BUZZER_ACTIVE_LOW ? HIGH : LOW));
 }
 
 void moveWindowToPercent(int targetPercent) {
