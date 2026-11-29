@@ -6,6 +6,7 @@ class Visualizer:
     COLORS = {
         "Normal": (0, 255, 0),
         "Standing": (0, 0, 255),
+        "Separation": (255, 0, 0),
         "Unknown": (255, 255, 255),
     }
 
@@ -26,6 +27,17 @@ class Visualizer:
             color,
             2,
         )
+
+        if record.prediction:
+            cv2.putText(
+                frame,
+                record.prediction,
+                (int(x1), int(y1) - 25),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                color,
+                2,
+            )
 
         if record.confidence > 0:
             cv2.putText(
