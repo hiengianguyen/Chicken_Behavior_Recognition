@@ -6,11 +6,6 @@
 #include <ESP32Servo.h>
 #include <WebServer.h>
 
-/* Configure integer datastreams on ERa Virtual Pins V2-V4 with range 0-100. */
-#define ERA_LOCATION_VN
-#define ERA_AUTH_TOKEN "6e68a005-2e47-4df1-9216-95d71033d82d"
-#include <ERa.hpp>
-
 WebServer server(80);
 
 // Điền thông tin Wi-Fi của bạn; không dùng mật khẩu thật trong bản chia sẻ.
@@ -23,8 +18,10 @@ const char* serverName = "http://192.168.1.141:5000/api/sensor";
 #define DHTPIN 4
 #define DHTTYPE DHT11
 #define FAN_PWM_PIN 25
+#define FAN_MOSFET_RELAY_PIN 32
 #define RELAY_PIN_DEN 26
 #define HEATER_PWM_PIN 27
+#define HEATER_MOSFET_RELAY_PIN 33
 #define RELAY_PIN_MIST 14
 #define MOTOR_PIN 13
 #define WINDOW_SERVO_PIN 18
@@ -43,8 +40,6 @@ const unsigned int FIRE_ALARM_FREQUENCY_HZ = 2500;
 const bool FLAME_SENSOR_ACTIVE_LOW = true;
 
 int windowTargetPercent = 0;
-int fanPowerPercent = 0;
-int heaterPowerPercent = 0;
 bool fireAlarmSilenced = false;
 bool fireDetectedCurrent = false;
 bool buzzerSounding = false;
@@ -65,8 +60,10 @@ void setup() {
   analogSetPinAttenuation(GAS_PIN, ADC_11db);
 
   pinMode(FAN_PWM_PIN, OUTPUT);
+  pinMode(FAN_MOSFET_RELAY_PIN, OUTPUT);
   pinMode(RELAY_PIN_DEN, OUTPUT);
   pinMode(HEATER_PWM_PIN, OUTPUT);
+  pinMode(HEATER_MOSFET_RELAY_PIN, OUTPUT);
   pinMode(RELAY_PIN_MIST, OUTPUT);
   pinMode(MOTOR_PIN, OUTPUT);
   pinMode(FLAME_SENSOR_PIN, INPUT_PULLUP);
@@ -90,15 +87,16 @@ void setup() {
   }
 
   analogWrite(FAN_PWM_PIN, 0);
+  digitalWrite(FAN_MOSFET_RELAY_PIN, LOW);
   digitalWrite(RELAY_PIN_DEN, LOW);
   analogWrite(HEATER_PWM_PIN, 0);
+  digitalWrite(HEATER_MOSFET_RELAY_PIN, LOW);
   digitalWrite(RELAY_PIN_MIST, LOW);
   digitalWrite(MOTOR_PIN, LOW);
   noTone(BUZZER_PIN);
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  ERa.begin(ssid, password);
   Serial.print("Connecting to Wi-Fi");
   unsigned long wifiWaitStartedMs = millis();
   while (WiFi.status() != WL_CONNECTED &&
@@ -120,7 +118,6 @@ void setup() {
 
 void loop() {
   unsigned long now = millis();
-  ERa.run();
   server.handleClient();
   updateFireAlarmState();
 
@@ -226,10 +223,14 @@ bool configDevices(String device, bool active, int power) {
 
   if (device == "fan") {
     analogWrite(FAN_PWM_PIN, active ? outputPwm : 0);
+  } else if (device == "fan_relay") {
+    digitalWrite(FAN_MOSFET_RELAY_PIN, active ? HIGH : LOW);
   } else if (device == "light") {
     digitalWrite(RELAY_PIN_DEN, active ? HIGH : LOW);
   } else if (device == "heater") {
     analogWrite(HEATER_PWM_PIN, active ? outputPwm : 0);
+  } else if (device == "heater_relay") {
+    digitalWrite(HEATER_MOSFET_RELAY_PIN, active ? HIGH : LOW);
   } else if (device == "mist") {
     digitalWrite(RELAY_PIN_MIST, active ? HIGH : LOW);
   } else if (device == "feed") {
@@ -244,72 +245,6 @@ bool configDevices(String device, bool active, int power) {
   }
 
   return true;
-}
-
-ERA_WRITE(V2) {
-  int requestedPercent = param.getInt();
-  if (requestedPercent < 0 || requestedPercent > 100) {
-    Serial.printf("Rejected ERa fan power: %d%% (valid range is 0-100%%)\n",
-                  requestedPercent);
-    ERa.virtualWrite(V2, fanPowerPercent);
-    return;
-  }
-  if (!configDevices("fan", requestedPercent > 0, requestedPercent)) {
-    Serial.println("Could not apply ERa fan control.");
-    ERa.virtualWrite(V2, fanPowerPercent);
-    return;
-  }
-  fanPowerPercent = requestedPercent;
-  ERa.virtualWrite(V2, fanPowerPercent);
-  Serial.printf(
-      "ERa fan control: %d%% (PWM %d/255)\n",
-      fanPowerPercent,
-      map(fanPowerPercent, 0, 100, 0, 255));
-}
-
-ERA_WRITE(V3) {
-  int requestedPercent = param.getInt();
-  if (requestedPercent < 0 || requestedPercent > 100) {
-    Serial.printf("Rejected ERa heater power: %d%% (valid range is 0-100%%)\n",
-                  requestedPercent);
-    ERa.virtualWrite(V3, heaterPowerPercent);
-    return;
-  }
-  if (!configDevices("heater", requestedPercent > 0, requestedPercent)) {
-    Serial.println("Could not apply ERa heater control.");
-    ERa.virtualWrite(V3, heaterPowerPercent);
-    return;
-  }
-  heaterPowerPercent = requestedPercent;
-  ERa.virtualWrite(V3, heaterPowerPercent);
-  Serial.printf(
-      "ERa heater control: %d%% (PWM %d/255)\n",
-      heaterPowerPercent,
-      map(heaterPowerPercent, 0, 100, 0, 255));
-}
-
-ERA_WRITE(V4) {
-  int requestedPercent = param.getInt();
-  if (requestedPercent < 0 || requestedPercent > 100) {
-    Serial.printf("Rejected ERa window position: %d%% (valid range is 0-100%%)\n",
-                  requestedPercent);
-    ERa.virtualWrite(V4, windowTargetPercent);
-    return;
-  }
-  if (!windowServo.attached()) {
-    Serial.println("Could not apply ERa window position: servo is not attached.");
-    ERa.virtualWrite(V4, windowTargetPercent);
-    return;
-  }
-  moveWindowToPercent(requestedPercent);
-  ERa.virtualWrite(V4, windowTargetPercent);
-}
-
-ERA_CONNECTED() {
-  ERa.virtualWrite(V2, fanPowerPercent);
-  ERa.virtualWrite(V3, heaterPowerPercent);
-  ERa.virtualWrite(V4, windowTargetPercent);
-  Serial.println("Connected to ERa.");
 }
 
 void updateFireAlarmState() {

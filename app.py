@@ -6,6 +6,7 @@ status snapshot for the UI endpoints to consume.
 """
 
 import argparse
+from html import escape as escape_html
 import ipaddress
 import json
 import logging
@@ -18,9 +19,8 @@ import urllib.request
 from pathlib import Path
 
 import cv2
-import paho.mqtt.client as mqtt
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, request, url_for
 from flask_cors import CORS
 
 from src.firestore_api import firestore_api
@@ -122,6 +122,15 @@ class InferenceService:
             if not self.capture.isOpened():
                 raise RuntimeError(f"Cannot open video source: {self.source}")
 
+            if isinstance(self.source, int):
+                self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+                width = int(self.capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+                height = int(self.capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                logging.getLogger(__name__).info(
+                    "Webcam resolution: %sx%s", width, height
+                )
+
             while not self.stop_event.is_set():
                 ok, frame = self.capture.read()
                 if not ok:
@@ -159,6 +168,8 @@ class InferenceService:
 class ESP32Gateway:
     """Receive sensor samples from an ESP32 and forward device commands over Wi-Fi."""
 
+    SENSOR_FRESHNESS_SECONDS = 5
+
     def __init__(self, device_url=None):
         self.device_url = device_url.rstrip("/") if device_url else None
         self.condition = threading.Condition()
@@ -171,7 +182,8 @@ class ESP32Gateway:
         with self.condition:
             if (
                 self.latest_data is not None
-                and time.time() - self.latest_data["timestamp"] > 3
+                and time.time() - self.latest_data["timestamp"]
+                > self.SENSOR_FRESHNESS_SECONDS
             ):
                 return None, self.last_error or "No fresh sensor data received"
             return self.latest_data, self.last_error
@@ -225,7 +237,8 @@ class ESP32Gateway:
         with self.condition:
             connected = bool(
                 self.latest_data
-                and time.time() - self.latest_data["timestamp"] <= 5
+                and time.time() - self.latest_data["timestamp"]
+                <= self.SENSOR_FRESHNESS_SECONDS
             )
             return {
                 "transport": "wifi",
@@ -283,8 +296,10 @@ class ESP32Gateway:
     def set_device_state(self, device_id, enabled, power=100):
         device_names = {
             "FAN_01": "fan",
+            "FAN_RELAY_01": "fan_relay",
             "WINDOW_01": "window",
             "HEATER_01": "heater",
+            "HEATER_RELAY_01": "heater_relay",
             "MIST_01": "mist",
             "LIGHT_01": "light",
             "FEEDER_01": "feed",
@@ -315,74 +330,6 @@ class ESP32Gateway:
         return command
 
 
-class ERAMQTTPublisher:
-    """Forward ESP32 sensor samples to an ERA IoT third-party MQTT device."""
-
-    def __init__(self, auth_token, device_id, broker, port):
-        self.topic_online = f"eoh/chip/{auth_token}/is_online"
-        self.topic_data = f"eoh/chip/{auth_token}/third_party/{device_id}/data"
-        self.client = mqtt.Client(
-            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-            client_id=auth_token,
-        )
-        self.client.username_pw_set(username=auth_token, password=auth_token)
-        self.client.will_set(
-            self.topic_online,
-            json.dumps({"ol": 0}),
-            qos=1,
-            retain=True,
-        )
-        self.client.on_connect = self._on_connect
-        self.client.connect_async(broker, port, keepalive=60)
-        self.client.loop_start()
-
-    def _on_connect(self, client, userdata, flags, reason_code, properties):
-        if reason_code != 0:
-            logging.getLogger(__name__).error(
-                "ERA MQTT connection failed: %s", reason_code
-            )
-            return
-
-        logging.getLogger(__name__).info("Connected to ERA MQTT broker")
-        result = client.publish(
-            self.topic_online,
-            json.dumps({"ol": 1}),
-            qos=1,
-            retain=True,
-        )
-        if result.rc != mqtt.MQTT_ERR_SUCCESS:
-            logging.getLogger(__name__).error(
-                "Could not publish ERA MQTT online status: %s", result.rc
-            )
-
-    def publish_sensor_data(self, data):
-        payload = {
-            key: data[key]
-            for key in ("temperature", "humidity", "gas", "fire")
-            if key in data
-        }
-        if "fire_detected" in data:
-            payload["fire"] = int(data["fire_detected"])
-        if not payload:
-            raise ValueError("No supported sensor fields to publish to ERA")
-        if not self.client.is_connected():
-            raise RuntimeError("ERA MQTT client is not connected")
-
-        result = self.client.publish(
-            self.topic_data,
-            json.dumps(payload),
-            qos=1,
-        )
-        if result.rc != mqtt.MQTT_ERR_SUCCESS:
-            raise RuntimeError(
-                f"ERA MQTT publish failed with result code {result.rc}"
-            )
-        result.wait_for_publish(timeout=3)
-        if not result.is_published():
-            raise RuntimeError("ERA MQTT publish was not acknowledged")
-        return payload
-
-
 def create_app():
     project_dir = Path(__file__).resolve().parent
     service = InferenceService(
@@ -396,31 +343,7 @@ def create_app():
     CORS(app)
     app.register_blueprint(firestore_api)
     esp32 = ESP32Gateway(device_url=os.getenv("ESP32_URL"))
-    era_mqtt_publisher = None
-    era_mqtt_enabled = os.getenv("ERA_MQTT_ENABLED", "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-    )
-    if era_mqtt_enabled:
-        era_auth_token = os.getenv("ERA_MQTT_AUTH_TOKEN")
-        if not era_auth_token:
-            raise RuntimeError(
-                "ERA_MQTT_AUTH_TOKEN is required when ERA_MQTT_ENABLED is enabled"
-            )
-        era_mqtt_publisher = ERAMQTTPublisher(
-            auth_token=era_auth_token,
-            device_id=os.getenv("ERA_MQTT_DEVICE_ID", "cam_bien_1"),
-            broker=os.getenv("ERA_MQTT_BROKER", "mqtt1.eoh.io"),
-            port=int(os.getenv("ERA_MQTT_PORT", "1883")),
-        )
-    else:
-        app.logger.info(
-            "ERA MQTT forwarding is disabled; set ERA_MQTT_ENABLED=true and "
-            "ERA_MQTT_AUTH_TOKEN to enable it."
-        )
     app.config["esp32_gateway"] = esp32
-    app.config["era_mqtt_publisher"] = era_mqtt_publisher
     app.config["inference_service"] = service
 
     @app.get("/api/sensor")
@@ -439,6 +362,7 @@ def create_app():
                 "ready": True,
                 "fresh": False,
                 "sample_id": data["sample_id"],
+                "data": data,
             })
         return jsonify({
             "ready": True,
@@ -468,24 +392,6 @@ def create_app():
                 flush=True,
             )
 
-        publisher = app.config["era_mqtt_publisher"]
-        if publisher:
-            try:
-                published_payload = publisher.publish_sensor_data(data or {})
-            except (RuntimeError, ValueError) as error:
-                app.logger.error("Could not forward sensor sample to ERA: %s", error)
-                return jsonify({
-                    "accepted": True,
-                    "sample_id": sample_id,
-                    "era_published": False,
-                    "error": str(error),
-                }), 502
-            return jsonify({
-                "accepted": True,
-                "sample_id": sample_id,
-                "era_published": True,
-                "era_payload": published_payload,
-            })
         return jsonify({"accepted": True, "sample_id": sample_id})
 
     @app.get("/api/video")
@@ -501,6 +407,27 @@ def create_app():
                 "Pragma": "no-cache",
                 "X-Accel-Buffering": "no",
             },
+        )
+
+    @app.get("/stream")
+    def stream_page():
+        source = request.args.get("source", "0")
+        stream_url = escape_html(url_for("video", source=source), quote=True)
+        return Response(
+            "<!doctype html>"
+            '<html lang="vi"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            "<title>Chicken stream</title>"
+            "<style>"
+            "html,body{width:100%;height:100%;margin:0;background:#000;overflow:hidden}"
+            "body{display:grid;place-items:center}"
+            "img{display:block;width:min(100vw,177.78vh);height:min(100vh,56.25vw);"
+            "aspect-ratio:16/9;object-fit:contain}"
+            "</style></head><body>"
+            f'<img src="{stream_url}" alt="Chicken video stream">'
+            "</body></html>",
+            mimetype="text/html",
+            headers={"Cache-Control": "no-cache"},
         )
 
     @app.get("/api/latest-data")
