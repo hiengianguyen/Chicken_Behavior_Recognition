@@ -6,7 +6,7 @@ Run this to check if all components are properly integrated.
 import sys
 from pathlib import Path
 
-# Add project root to path
+# Thêm thư mục gốc vào đường dẫn
 project_root = Path(__file__).parent
 sys.path.insert(0, str(project_root))
 
@@ -23,12 +23,12 @@ def test_pipeline_components():
     print("=" * 60 + "\n")
 
     try:
-        # Check if model files exist
+        # Kiểm tra file mô hình
         from pathlib import Path
 
         print("1. Checking model files...")
         detector_model = "models/best_obj.pt"
-        behavior_model = "weights/best_model.pt"  # Use available model
+        behavior_model = "weights/best_model.pt"  # Dùng mô hình có sẵn
 
         if not Path(detector_model).exists():
             print(f"   ⚠ Warning: {detector_model} not found")

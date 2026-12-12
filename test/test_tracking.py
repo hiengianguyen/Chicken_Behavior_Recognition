@@ -2,9 +2,7 @@ from pathlib import Path
 
 from src.tracker.pipeline import TrackingPipeline
 
-# ==========================
 # Đường dẫn
-# ==========================
 
 MODEL_PATH = "models/best_obj.pt"
 
@@ -13,9 +11,7 @@ OUTPUT_DIR = Path("datasets/trajectory")
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# ==========================
 # Danh sách video
-# ==========================
 
 videos = [
     # "normal.mp4",
@@ -23,9 +19,7 @@ videos = [
     # "standing.mp4",
 ]
 
-# ==========================
-# Tracking
-# ==========================
+# Theo dõi
 
 for video in videos:
 

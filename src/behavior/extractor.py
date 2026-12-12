@@ -65,15 +65,15 @@ class BehaviorExtractor:
                     y=float(current["y"]),
                 )
 
-                # -------- Feature 1 --------
+                # Đặc trưng tốc độ
                 record.speed = self.speed.calculate(previous, current)
 
-                # -------- Feature 2 --------
+                # Đặc trưng gia tốc
                 record.acceleration = self.acceleration.calculate(
                     previous_record, record
                 )
 
-                # -------- Feature 3 --------
+                # Đặc trưng thời gian đứng
                 record.standing_time = self.standing.calculate(previous_record, record)
 
                 results.append(record)

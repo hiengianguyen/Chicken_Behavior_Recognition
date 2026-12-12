@@ -44,7 +44,7 @@ class ChickenInferencePipeline:
         if not cap.isOpened():
             raise Exception(f"Cannot open video: {video_path}")
 
-        # Get video properties
+        # Lấy thông tin video
         fps = cap.get(cv2.CAP_PROP_FPS)
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -57,7 +57,7 @@ class ChickenInferencePipeline:
         print(f"Total Frames: {total_frames}")
         print(f"{'='*50}\n")
 
-        # Setup video writer if output path provided
+        # Tạo bộ ghi video nếu có đường dẫn đầu ra
         if output_path:
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
             self.video_writer = cv2.VideoWriter(
@@ -74,16 +74,16 @@ class ChickenInferencePipeline:
                 if not ret:
                     break
 
-                # Process frame through pipeline
+                # Xử lý frame qua pipeline
                 frame_start = time.time()
                 processed_frame = self.pipeline.process(frame)
                 frame_time = time.time() - frame_start
 
-                # Calculate FPS
+                # Tính FPS
                 current_fps = 1.0 / frame_time if frame_time > 0 else 0
                 self.fps_history.append(current_fps)
 
-                # Draw FPS on frame
+                # Vẽ FPS lên frame
                 avg_fps = sum(self.fps_history[-30:]) / len(self.fps_history[-30:])
                 cv2.putText(
                     processed_frame,
@@ -95,14 +95,14 @@ class ChickenInferencePipeline:
                     2,
                 )
 
-                # Save frame if output writer exists
+                # Lưu frame nếu có bộ ghi
                 if self.video_writer:
                     self.video_writer.write(processed_frame)
 
-                # Display frame
+                # Hiển thị frame
                 cv2.imshow("Chicken Inference", processed_frame)
 
-                # Press 'q' to quit
+                # Nhấn q để thoát
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
 
@@ -133,7 +133,7 @@ class ChickenInferencePipeline:
         if not cap.isOpened():
             raise Exception("Cannot open webcam")
 
-        # Set webcam resolution
+        # Đặt độ phân giải webcam
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
@@ -152,20 +152,20 @@ class ChickenInferencePipeline:
             if not ret:
                 break
 
-            # Check duration
+            # Kiểm tra thời lượng
             if duration and (time.time() - start_time) > duration:
                 break
 
-            # Process frame through pipeline
+            # Xử lý frame qua pipeline
             frame_start = time.time()
             processed_frame = self.pipeline.process(frame)
             frame_time = time.time() - frame_start
 
-            # Calculate FPS
+            # Tính FPS
             current_fps = 1.0 / frame_time if frame_time > 0 else 0
             self.fps_history.append(current_fps)
 
-            # Draw FPS on frame
+            # Vẽ FPS lên frame
             avg_fps = sum(self.fps_history[-30:]) / len(self.fps_history[-30:])
             cv2.putText(
                 processed_frame,
@@ -177,10 +177,10 @@ class ChickenInferencePipeline:
                 2,
             )
 
-            # Display frame
+            # Hiển thị frame
             cv2.imshow("Chicken Inference - Webcam", processed_frame)
 
-            # Press 'q' to quit
+            # Nhấn q để thoát
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 
@@ -228,23 +228,23 @@ def main():
     )
     args = parser.parse_args()
 
-    # Create inference pipeline
+    # Tạo pipeline suy luận
     inferencer = ChickenInferencePipeline(
         detector_model=args.detector_model,
         behavior_model=args.behavior_model,
         output_video=args.output,
     )
 
-    # Determine source: webcam or video file
+    # Xác định nguồn webcam hoặc video
     if args.source == "0" or args.source.isdigit():
         # Webcam
         inferencer.process_webcam()
     else:
-        # Video file
+        # File video
         if not Path(args.source).exists():
             raise FileNotFoundError(f"Video file not found: {args.source}")
 
-        # Auto-generate output filename if not provided
+        # Tự tạo tên file đầu ra
         output_path = args.output
         if output_path is None and args.output != "none":
             input_path = Path(args.source)

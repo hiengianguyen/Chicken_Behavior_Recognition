@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -20,10 +21,11 @@ from pathlib import Path
 
 import cv2
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, request, url_for
+from flask import Flask, Response, jsonify, request, send_from_directory, url_for
 from flask_cors import CORS
 
-from src.firestore_api import firestore_api
+from src.behavior.notification_manager import BehaviorNotificationManager
+from src.firestore_api import firestore_api, save_notification
 from src.pipeline.pipeline import ChickenPipeline
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
@@ -46,6 +48,24 @@ class InferenceService:
         self.last_error = None
         self.source = None
         self.started_at = None
+        self.notification_image_dir = (
+            Path(__file__).resolve().parent / "notification_images"
+        )
+        self.behavior_notifications = BehaviorNotificationManager(
+            self._save_behavior_notification
+        )
+
+    def _save_behavior_notification(self, notification, image_bytes):
+        image_url = None
+        if image_bytes:
+            self.notification_image_dir.mkdir(parents=True, exist_ok=True)
+            image_path = self.notification_image_dir / f"{notification['id']}.jpg"
+            image_path.write_bytes(image_bytes)
+            image_url = f"/api/notifications/images/{notification['id']}.jpg"
+
+        if image_url:
+            notification["imageUrl"] = image_url
+        save_notification(notification)
 
     def start(self, source=0):
         with self.condition:
@@ -57,6 +77,7 @@ class InferenceService:
             self.last_error = None
             self.frame_number = 0
             self.started_at = time.time()
+            self.behavior_notifications.reset()
             self.worker = threading.Thread(
                 target=self._run,
                 name="chicken-inference",
@@ -146,6 +167,16 @@ class InferenceService:
                     self.latest_data = self.pipeline.status_manager.snapshot()
                     self.frame_number += 1
                     self.condition.notify_all()
+
+                try:
+                    self.behavior_notifications.update(
+                        self.latest_data,
+                        encoded.tobytes(),
+                    )
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Could not save AI behavior notification"
+                    )
         except Exception as exc:
             with self.condition:
                 self.last_error = str(exc)
@@ -201,6 +232,7 @@ class ESP32Gateway:
                 if not isinstance(payload[key], bool):
                     raise ValueError(f"{key} must be a boolean")
                 data[key] = payload[key]
+        data.setdefault("fire_alarm_active", fire_detected)
         for key in ("temperature", "humidity", "gas"):
             if key not in payload:
                 continue
@@ -300,9 +332,6 @@ class ESP32Gateway:
             "WINDOW_01": "window",
             "HEATER_01": "heater",
             "HEATER_RELAY_01": "heater_relay",
-            "MIST_01": "mist",
-            "LIGHT_01": "light",
-            "FEEDER_01": "feed",
         }
         if not isinstance(device_id, str):
             raise ValueError("deviceId must be a string")
@@ -346,6 +375,16 @@ def create_app():
     app.config["esp32_gateway"] = esp32
     app.config["inference_service"] = service
 
+    @app.get("/api/notifications/images/<notification_id>.jpg")
+    def notification_image(notification_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", notification_id):
+            return jsonify({"error": "Invalid notification image ID."}), 404
+        return send_from_directory(
+            service.notification_image_dir,
+            f"{notification_id}.jpg",
+            mimetype="image/jpeg",
+        )
+
     @app.get("/api/sensor")
     def get_sensor():
         data, error = esp32.latest()
@@ -382,13 +421,14 @@ def create_app():
 
         data, _ = esp32.latest()
         if data is not None:
-            fire = int(data["fire_detected"]) if "fire_detected" in data else "N/A"
+            fire_alarm_active = data.get("fire_alarm_active", "N/A")
             print(
                 "[SENSOR] "
                 f"temperature={data.get('temperature', 'N/A')} C | "
                 f"humidity={data.get('humidity', 'N/A')} % | "
                 f"gas={data.get('gas', 'N/A')} | "
-                f"fire={fire} | sample_id={sample_id}",
+                f"fire_alarm_active={int(fire_alarm_active)} "
+                f"| sample_id={sample_id}",
                 flush=True,
             )
 

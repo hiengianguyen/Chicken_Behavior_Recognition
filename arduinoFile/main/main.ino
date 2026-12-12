@@ -2,19 +2,17 @@
 #include "ArduinoJson.h"
 #include <Servo.h>
 
-// Pin và loại cảm biến khai báo bằng macro #define.
+// Chân và loại cảm biến.
 #define DHTPIN A1                 // Chân DATA của DHT11
 #define DHTTYPE DHT11             // Loại cảm biến
 #define FAN_PWM_PIN 3              // MOSFET quạt, chân PWM
 #define RELAY_PIN_DEN 5           // Relay đèn
 #define HEATER_PWM_PIN 11           // MOSFET sưởi, chân PWM
-#define RELAY_PIN_MIST 7          // Relay phun sương
-#define MOTOR_PIN 8               // Động cơ cấp thức ăn
 #define WINDOW_SERVO_PIN 9        // Servo cửa sổ
 #define FLAME_SENSOR_PIN 2        // Chân DO của cảm biến lửa
 #define BUZZER_PIN 4              // Còi báo
 
-// Hằng số có kiểu dữ liệu, khai báo bằng const.
+// Hằng số kiểu dữ liệu.
 const int GAS_PIN = A0; // Chân analog của cảm biến gas
 const int WINDOW_SERVO_CLOSED_ANGLE = 0;
 const int WINDOW_SERVO_OPEN_ANGLE = 90;
@@ -41,15 +39,11 @@ void setup() {
   pinMode(FAN_PWM_PIN, OUTPUT);
   pinMode(RELAY_PIN_DEN, OUTPUT);
   pinMode(HEATER_PWM_PIN, OUTPUT);
-  pinMode(RELAY_PIN_MIST, OUTPUT);
-  pinMode(MOTOR_PIN, OUTPUT);
   pinMode(FLAME_SENSOR_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
   analogWrite(FAN_PWM_PIN, 0);
   digitalWrite(RELAY_PIN_DEN, LOW);
   analogWrite(HEATER_PWM_PIN, 0);
-  digitalWrite(RELAY_PIN_MIST, LOW);
-  digitalWrite(MOTOR_PIN, LOW);
   digitalWrite(BUZZER_PIN, BUZZER_ACTIVE_LOW ? HIGH : LOW);
 
   windowServo.attach(WINDOW_SERVO_PIN);
@@ -131,10 +125,6 @@ bool configDevices(String device, bool active, int power) {
     analogWrite(RELAY_PIN_DEN, active ? outputPwm : 0);
   } else if (device == "heater") {
     analogWrite(HEATER_PWM_PIN, active ? outputPwm : 0);
-  } else if (device == "mist") {
-    digitalWrite(RELAY_PIN_MIST, active ? HIGH : LOW);
-  } else if (device == "feed") {
-    digitalWrite(MOTOR_PIN, active ? HIGH : LOW);
   } else if (device == "window") {
     moveWindowToPercent(active ? power : 0);
   } else if (device == "fire_alarm") {

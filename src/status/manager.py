@@ -15,9 +15,7 @@ class StatusManager:
 
         current_ids = set()
 
-        # --------------------------------
-        # Behavior lookup
-        # --------------------------------
+        # Tra cứu hành vi
 
         behavior_map = {}
 
@@ -28,9 +26,7 @@ class StatusManager:
             if track_id is not None:
                 behavior_map[int(track_id)] = record
 
-        # --------------------------------
-        # Update active tracks
-        # --------------------------------
+        # Cập nhật track đang hoạt động
 
         for track in tracks:
 
@@ -72,17 +68,15 @@ class StatusManager:
 
             state["last_seen"] = self._now()
 
-            # --------------------------------
-            # Behavior
-            # --------------------------------
+            # Hành vi
 
             if behavior:
 
-                # Map prediction -> behavior
+                # Ánh xạ dự đoán sang hành vi
                 if "prediction" in behavior:
                     state["behavior"] = behavior["prediction"]
 
-                # Use LSTM confidence if available, otherwise track confidence
+                # Dùng độ tin cậy LSTM nếu có
                 if "confidence" in behavior and behavior["confidence"] > 0:
                     state["confidence"] = float(behavior["confidence"])
 
@@ -92,9 +86,7 @@ class StatusManager:
                 if "acceleration" in behavior:
                     state["acceleration"] = float(behavior["acceleration"])
 
-        # --------------------------------
-        # Missing tracks
-        # --------------------------------
+        # Track bị thiếu
 
         for track_id, state in list(self.states.items()):
 
@@ -112,16 +104,12 @@ class StatusManager:
 
         return self.get_active_states()
 
-    # --------------------------------
-    # Get states
-    # --------------------------------
+    # Lấy trạng thái
 
     def get_active_states(self):
         return [state for state in self.states.values() if state["status"] == "active"]
 
-    # --------------------------------
-    # Current snapshot
-    # --------------------------------
+    # Bản chụp hiện tại
 
     def snapshot(self):
 
@@ -140,9 +128,7 @@ class StatusManager:
             "chickens": self.get_active_states(),
         }
 
-    # --------------------------------
-    # Time
-    # --------------------------------
+    # Thời gian
 
     def _now(self):
 

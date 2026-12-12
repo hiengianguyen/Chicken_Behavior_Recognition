@@ -22,6 +22,19 @@ class FakeDocument:
         self.records[(self.collection_name, self.document_id)] = payload
 
 
+class FakeBatch:
+    def __init__(self, records):
+        self.records = records
+        self.pending = []
+
+    def set(self, document, payload):
+        self.pending.append((document, payload))
+
+    def commit(self):
+        for document, payload in self.pending:
+            self.records[(document.collection_name, document.document_id)] = payload
+
+
 class FakeCollection:
     def __init__(self, records, collection_name):
         self.records = records
@@ -37,6 +50,9 @@ class FakeFirestoreClient:
 
     def collection(self, collection_name):
         return FakeCollection(self.records, collection_name)
+
+    def batch(self):
+        return FakeBatch(self.records)
 
 
 class FakeEmailResponse:
@@ -57,6 +73,36 @@ class FakeESP32:
         return {"device": "fan", "active": enabled, "power": power}
 
 
+class FakePushService:
+    def __init__(self):
+        self.subscription = None
+        self.endpoint = None
+        self.sent = []
+
+    def is_configured(self):
+        return True
+
+    def public_key(self):
+        return "public-key"
+
+    def subscribe(self, subscription):
+        self.subscription = subscription
+
+    def unsubscribe(self, endpoint):
+        self.endpoint = endpoint
+
+    def send(self, notification):
+        self.sent.append(notification)
+
+
+class FakeEmailService:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, notification):
+        self.sent.append(notification)
+
+
 class TestEmailNotificationTests(unittest.TestCase):
     def setUp(self):
         app = Flask(__name__)
@@ -74,6 +120,7 @@ class TestEmailNotificationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertIn("BREVO_API_KEY", response.get_json()["error"])
+
 
     def test_test_email_sends_to_configured_recipient(self):
         env = {
@@ -149,6 +196,108 @@ class TestEmailNotificationTests(unittest.TestCase):
         self.assertIn("BREVO_API_KEY", response.get_json()["error"])
 
 
+class PushSubscriptionTests(unittest.TestCase):
+    def setUp(self):
+        app = Flask(__name__)
+        app.register_blueprint(firestore_api_module.firestore_api)
+        self.client = app.test_client()
+        self.push_service = FakePushService()
+
+    def test_vapid_public_key_is_returned(self):
+        with patch.object(
+            firestore_api_module,
+            "push_service",
+            self.push_service,
+        ):
+            response = self.client.get("/api/push/vapid-public-key")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["publicKey"], "public-key")
+
+    def test_subscription_is_saved(self):
+        subscription = {
+            "endpoint": "https://push.example/subscription",
+            "keys": {"p256dh": "key", "auth": "auth"},
+        }
+        with patch.object(
+            firestore_api_module,
+            "push_service",
+            self.push_service,
+        ):
+            response = self.client.post(
+                "/api/push/subscriptions",
+                json=subscription,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["saved"])
+        self.assertEqual(self.push_service.subscription, subscription)
+
+    def test_subscription_is_removed(self):
+        endpoint = "https://push.example/subscription"
+        with patch.object(
+            firestore_api_module,
+            "push_service",
+            self.push_service,
+        ):
+            response = self.client.delete(
+                "/api/push/subscriptions",
+                json={"endpoint": endpoint},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["removed"])
+        self.assertEqual(self.push_service.endpoint, endpoint)
+
+
+class NotificationUpsertTests(unittest.TestCase):
+    def setUp(self):
+        app = Flask(__name__)
+        app.register_blueprint(firestore_api_module.firestore_api)
+        self.client = app.test_client()
+        self.firestore = FakeFirestoreClient()
+        self.push_service = FakePushService()
+        self.email_service = FakeEmailService()
+
+    def test_notification_upsert_sends_push(self):
+        notification = {
+            "title": "Cảnh báo gà tách đàn",
+            "description": "Phát hiện 1 con gà tách đàn.",
+            "category": "ai",
+        }
+        with (
+            patch.object(
+                firestore_api_module,
+                "_get_client",
+                return_value=self.firestore,
+            ),
+            patch.object(
+                firestore_api_module,
+                "push_service",
+                self.push_service,
+            ),
+            patch.object(
+                firestore_api_module,
+                "email_service",
+                self.email_service,
+            ),
+        ):
+            response = self.client.put(
+                "/api/data/notifications/AI-SEPARATION-123",
+                json=notification,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            self.firestore.records[
+                ("notifications", "AI-SEPARATION-123")
+            ]["title"],
+            "Cảnh báo gà tách đàn",
+        )
+        self.assertEqual(len(self.push_service.sent), 1)
+        self.assertEqual(len(self.email_service.sent), 1)
+
+
 class DeviceUpsertTests(unittest.TestCase):
     def setUp(self):
         app = Flask(__name__)
@@ -213,3 +362,56 @@ class DeviceUpsertTests(unittest.TestCase):
         self.assertTrue(response.get_json()["saved"])
         self.assertTrue(response.get_json()["command_sent"])
         self.assertNotIn("control_error", response.get_json())
+
+
+class SampleDataTests(unittest.TestCase):
+    def setUp(self):
+        app = Flask(__name__)
+        app.register_blueprint(firestore_api_module.firestore_api)
+        self.client = app.test_client()
+        self.firestore = FakeFirestoreClient()
+
+    def test_device_sample_data_is_saved_without_esp32_command(self):
+        with patch.object(firestore_api_module, "_get_client", return_value=self.firestore):
+            response = self.client.post("/api/data/sample/devices")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertTrue(body["saved"])
+        self.assertEqual(len(body["items"]["devices"]), 5)
+        self.assertEqual(len(self.firestore.records), 5)
+        self.assertEqual(
+            {record["id"] for record in body["items"]["devices"]},
+            {"FAN_01", "HEATER_01", "WINDOW_01", "FAN_RELAY_01", "HEATER_RELAY_01"},
+        )
+        self.assertFalse(self.firestore.records[("devices", "FAN_01")]["enabled"])
+        self.assertEqual(
+            self.firestore.records[("devices", "FAN_01")]["controlSource"],
+            "sample",
+        )
+
+    def test_power_sample_data_is_saved_with_history(self):
+        with patch.object(firestore_api_module, "_get_client", return_value=self.firestore):
+            response = self.client.post("/api/data/sample/power")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertTrue(body["saved"])
+        self.assertEqual(len(body["items"]["power"]), 5)
+        self.assertEqual(len(body["items"]["historyPower"]), 7)
+        self.assertEqual(len(self.firestore.records), 12)
+        self.assertEqual(
+            self.firestore.records[("power", "FAN_01")]["controlSource"],
+            "sample",
+        )
+        self.assertEqual(
+            len(self.firestore.records[("historyPower", next(
+                record["id"] for record in body["items"]["historyPower"]
+            ))]["devices"]),
+            5,
+        )
+
+    def test_unknown_sample_collection_is_rejected(self):
+        response = self.client.post("/api/data/sample/notifications")
+
+        self.assertEqual(response.status_code, 404)

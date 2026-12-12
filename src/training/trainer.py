@@ -18,7 +18,7 @@ class Trainer:
 
         print(f"\nUsing Device : {self.device}")
 
-        # Dataset
+        # Tập dữ liệu
         dataset = ChickenDataset(dataset_dir)
 
         train_size = int(len(dataset) * 0.8)
@@ -33,13 +33,13 @@ class Trainer:
 
         self.val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
-        # Model
+        # Mô hình
         self.model = ChickenBehaviorLSTM(num_classes=3).to(self.device)
 
-        # Loss
+        # Hàm mất mát
         self.criterion = nn.CrossEntropyLoss()
 
-        # Optimizer
+        # Bộ tối ưu
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
 
         self.epochs = epochs

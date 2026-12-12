@@ -89,6 +89,23 @@ class ESP32GatewayTests(unittest.TestCase):
         self.assertEqual(json.loads(request.data), command)
         self.assertEqual(timeout, 3)
 
+    def test_fire_alarm_active_is_independent_from_raw_fire_detection(self):
+        gateway = app_module.ESP32Gateway()
+        gateway.ingest_sensor_data(
+            {
+                "fire_detected": False,
+                "fire_alarm_silenced": False,
+                "fire_alarm_active": True,
+            },
+            "192.168.1.45",
+        )
+
+        data, error = gateway.latest()
+
+        self.assertIsNone(error)
+        self.assertIs(data["fire_detected"], False)
+        self.assertIs(data["fire_alarm_active"], True)
+
     def test_mosfet_relay_devices_are_mapped_to_esp32_relay_commands(self):
         gateway = app_module.ESP32Gateway()
         with patch.object(gateway, "_send_command") as send_command:
@@ -104,6 +121,13 @@ class ESP32GatewayTests(unittest.TestCase):
             {"device": "heater_relay", "active": False, "power": 0},
         )
         self.assertEqual(send_command.call_count, 2)
+
+    def test_unsupported_devices_are_rejected(self):
+        gateway = app_module.ESP32Gateway()
+        for device_id in ("MIST_01", "LIGHT_01", "FEEDER_01"):
+            with self.subTest(device_id=device_id):
+                with self.assertRaisesRegex(ValueError, "does not support device"):
+                    gateway.set_device_state(device_id, True)
 
     def test_sensor_post_endpoint_accepts_esp32_sample(self):
         client = self.create_test_client()
@@ -128,7 +152,7 @@ class ESP32GatewayTests(unittest.TestCase):
         self.assertIn("temperature=28.5 C", output.getvalue())
         self.assertIn("humidity=62.0 %", output.getvalue())
         self.assertIn("gas=12.0", output.getvalue())
-        self.assertIn("fire=0", output.getvalue())
+        self.assertIn("fire_alarm_active=0", output.getvalue())
 
     def test_sensor_endpoint_returns_current_data_when_sample_is_not_fresh(self):
         client = self.create_test_client()

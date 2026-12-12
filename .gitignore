@@ -6,3 +6,5 @@ datasets/
 /models/
 /weights/
 *.md
+push_subscriptions.json
+vapid_private.pem
