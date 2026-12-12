@@ -9,7 +9,7 @@ cap = cv2.VideoCapture(0)
 if not cap.isOpened():
     raise RuntimeError("Cannot open camera device")
 
-# Keep camera resolution stable to avoid stretched / squeezed frame
+# Giữ độ phân giải camera ổn định
 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
@@ -44,7 +44,7 @@ while True:
             2,
         )
 
-    # Keep the display size aligned to the actual camera frame to avoid distortion.
+    # Giữ kích thước hiển thị theo frame camera
     cv2.imshow("Tracker", frame)
 
     if cv2.waitKey(1) == 27:

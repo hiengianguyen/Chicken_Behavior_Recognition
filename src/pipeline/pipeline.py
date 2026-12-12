@@ -18,21 +18,15 @@ class ChickenPipeline:
         behavior_model="models/best_model.pt",
     ):
 
-        # =====================================
-        # CORE
-        # =====================================
+        # Lõi
 
         self.context = AppContext()
 
-        # =====================================
-        # TRACKING
-        # =====================================
+        # Theo dõi
 
         self.tracker = ChickenTracker(model_path=detector_model)
 
-        # =====================================
-        # BEHAVIOR
-        # =====================================
+        # Hành vi
 
         self.behavior_manager = BehaviorManager()
 
@@ -40,79 +34,57 @@ class ChickenPipeline:
         self.standing_filter = StandingFilter()
         self.separation_filter = SeparationFilter()
 
-        # =====================================
-        # STATUS
-        # =====================================
+        # Trạng thái
 
         self.status_manager = StatusManager(max_missed_frames=15)
 
-        # =====================================
-        # VISUALIZATION
-        # =====================================
+        # Hiển thị
 
         self.visualizer = Visualizer()
 
-    # =========================================
-    # MAIN PIPELINE
-    # =========================================
+    # Quy trình chính
 
     def process(self, frame):
 
-        # -------------------------------------
-        # 1. Update context
-        # -------------------------------------
+        # Cập nhật ngữ cảnh
 
         self.context.update()
 
-        # -------------------------------------
-        # 2. YOLO + ByteTrack
-        # -------------------------------------
+        # YOLO + ByteTrack
 
         tracks = self.track(frame)
         self.predictor.sync_tracks(track.track_id for track in tracks)
 
-        # -------------------------------------
-        # 3. Extract behavior features
-        # -------------------------------------
+        # Trích xuất đặc trưng hành vi
 
         records = self.analyze(tracks)
 
-        # -------------------------------------
-        # 4. Behavior prediction
-        # -------------------------------------
+        # Dự đoán hành vi
 
         records = self.predict(records)
         records = self.standing_filter.apply(tracks, records)
         records = self.separation_filter.apply(tracks, records)
 
-        # Convert records to dicts for StatusManager
+        # Chuyển bản ghi sang dict
         records_dict = [r.to_dict() for r in records]
 
-        # -------------------------------------
-        # 5. Update chicken status
-        # -------------------------------------
+        # Cập nhật trạng thái gà
 
         statuses = self.status_manager.update(tracks, records_dict)
 
-        # -------------------------------------
-        # 6. Render
-        # -------------------------------------
+        # Vẽ khung
 
         self.render(frame, tracks, records)
 
         return frame
 
-    # =========================================
-    # TRACKING
-    # =========================================
+    # Theo dõi
 
     def track(self, frame):
 
         return self.tracker.update(frame)
 
-    # =========================================
-    # BEHAVIOR ANALYSIS
-    # =========================================
+    # Phân tích hành vi
 
     def analyze(self, tracks):
 
@@ -120,9 +92,7 @@ class ChickenPipeline:
             self.context.frame_index, self.context.timestamp, tracks
         )
 
-    # =========================================
-    # LSTM PREDICTION
-    # =========================================
+    # Dự đoán LSTM
 
     def predict(self, records):
         """Update predictions for each behavior record using LSTM"""
@@ -130,18 +100,16 @@ class ChickenPipeline:
         for record in records:
             result = self.predictor.update(record)
             if result:
-                # Merge prediction result into record
+                # Gộp kết quả dự đoán
                 record.prediction = result["label"]
                 record.confidence = result["confidence"]
                 predictions.append(record)
             else:
-                # Still add record even if no prediction yet (buffer not ready)
+                # Thêm bản ghi khi chưa có dự đoán
                 predictions.append(record)
         return predictions
 
-    # =========================================
-    # VISUALIZATION
-    # =========================================
+    # Hiển thị
 
     def render(self, frame, tracks, records):
 

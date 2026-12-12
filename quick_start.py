@@ -68,7 +68,7 @@ def train_behavior_model():
     print("feature_files = [")
     print("    ('datasets/features/normal.csv', 0),")
     print("    ('datasets/features/b_1.csv', 1),")
-    print("    # ... add all behavior files")
+    print("    # ... thêm tất cả file hành vi")
     print("]")
     print("X, y = builder.build(feature_files)")
     print("builder.save(X, y, 'datasets/sequences')")
@@ -199,29 +199,29 @@ def show_file_structure():
     structure = """
 src/
 ├── core/
-│   └── context.py              # Global state (frame, fps, timestamp)
+│   └── context.py              # Trạng thái toàn cục (frame, fps, thời gian)
 ├── main_tracker/
-│   └── tracker.py              # YOLO + ByteTrack wrapper
+│   └── tracker.py              # Bọc YOLO + ByteTrack
 ├── behavior/
-│   ├── manager.py              # Feature extraction
-│   ├── models.py               # BehaviorRecord dataclass
-│   └── features/               # Speed, acceleration, standing
+│   ├── manager.py              # Trích xuất đặc trưng
+│   ├── models.py               # Lớp dữ liệu BehaviorRecord
+│   └── features/               # Tốc độ, gia tốc, đứng
 ├── predictor/
-│   ├── predictor.py            # LSTM inference
-│   └── buffer.py               # Sequence buffering
+│   ├── predictor.py            # Suy luận LSTM
+│   └── buffer.py               # Đệm chuỗi
 ├── pipeline/
-│   └── pipeline.py             # Main orchestrator
+│   └── pipeline.py             # Điều phối chính
 ├── status/
-│   ├── manager.py              # Track identities
-│   └── logger.py               # Save logs
+│   ├── manager.py              # Nhận dạng track
+│   └── logger.py               # Lưu nhật ký
 └── visualization/
-    └── visualizer.py           # Draw on frame
+    └── visualizer.py           # Vẽ lên frame
 
-inference.py                     # Main entry point
-test_inference.py               # Test framework
-INFERENCE_GUIDE.md              # Detailed documentation
-REFACTORING_SUMMARY.md          # What was changed
-quick_start.py                  # This file!
+inference.py                     # Điểm vào chính
+test_inference.py               # Khung kiểm thử
+INFERENCE_GUIDE.md              # Tài liệu chi tiết
+REFACTORING_SUMMARY.md          # Nội dung đã đổi
+quick_start.py                  # File này!
     """
     print(structure)
 
@@ -282,7 +282,7 @@ def main():
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        # Command-line mode
+        # Chế độ dòng lệnh
         if sys.argv[1] == "--all":
             setup_environment()
             test_pipeline()
@@ -297,5 +297,5 @@ if __name__ == "__main__":
             print(f"Unknown option: {sys.argv[1]}")
             print("Usage: python quick_start.py [--all]")
     else:
-        # Interactive menu
+        # Menu tương tác
         main()

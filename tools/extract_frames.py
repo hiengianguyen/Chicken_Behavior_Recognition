@@ -31,7 +31,7 @@ class FrameExtractor:
         video_fps = cap.get(cv2.CAP_PROP_FPS)
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-        # khoảng cách giữa 2 frame cần lấy
+        # Khoảng cách giữa hai frame
         interval = max(int(video_fps / self.fps_extract), 1)
 
         frame_index = 0

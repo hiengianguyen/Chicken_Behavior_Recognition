@@ -8,13 +8,13 @@
 
 WebServer server(80);
 
-// Điền thông tin Wi-Fi của bạn; không dùng mật khẩu thật trong bản chia sẻ.
+// Điền Wi-Fi; không dùng mật khẩu thật.
 const char* ssid = "Hien Hau";
 const char* password = "123456789";
-// Flask phải chạy trên máy cùng mạng LAN và lắng nghe ở cổng 5000.
+// Flask phải chạy cùng mạng LAN, cổng 5000.
 const char* serverName = "http://192.168.1.141:5000/api/sensor";
 
-// GPIO mặc định cho ESP32 DevKit (ESP32);
+// GPIO mặc định ESP32 DevKit.
 #define DHTPIN 4
 #define DHTTYPE DHT11
 #define FAN_PWM_PIN 25
@@ -28,7 +28,7 @@ const char* serverName = "http://192.168.1.141:5000/api/sensor";
 #define FLAME_SENSOR_PIN 19
 #define BUZZER_PIN 23
 
-// GPIO34 chỉ nhận đầu vào, phù hợp để đọc tín hiệu analog của cảm biến gas.
+// GPIO34 chỉ đọc tín hiệu analog.
 const int GAS_PIN = 34;
 const int WINDOW_SERVO_CLOSED_ANGLE = 0;
 const int WINDOW_SERVO_OPEN_ANGLE = 90;
@@ -36,15 +36,18 @@ const int WINDOW_SERVO_MIN_PULSE_US = 500;
 const int WINDOW_SERVO_MAX_PULSE_US = 2400;
 const unsigned long SENSOR_INTERVAL_MS = 2000;
 const unsigned long WIFI_RECONNECT_INTERVAL_MS = 10000;
-const unsigned int FIRE_ALARM_FREQUENCY_HZ = 2500;
+const unsigned long FIRE_ALARM_DURATION_MS = 10000;
 const bool FLAME_SENSOR_ACTIVE_LOW = true;
 
 int windowTargetPercent = 0;
 bool fireAlarmSilenced = false;
 bool fireDetectedCurrent = false;
 bool buzzerSounding = false;
+bool fireAlarmTimerActive = false;
+bool fireAlarmActive = false;
 unsigned long lastSensorReadMs = 0;
 unsigned long lastWiFiAttemptMs = 0;
+unsigned long fireAlarmStartedMs = 0;
 
 DHT dht(DHTPIN, DHTTYPE);
 Servo windowServo;
@@ -69,7 +72,7 @@ void setup() {
   pinMode(FLAME_SENSOR_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
 
-  // Attach the servo before analogWrite allocates LEDC channels for fan/heater.
+  // Gắn servo trước khi analogWrite cấp kênh LEDC cho quạt/sưởi.
   windowServo.setPeriodHertz(50);
   int servoChannel = windowServo.attach(
       WINDOW_SERVO_PIN,
@@ -93,7 +96,7 @@ void setup() {
   digitalWrite(HEATER_MOSFET_RELAY_PIN, LOW);
   digitalWrite(RELAY_PIN_MIST, LOW);
   digitalWrite(MOTOR_PIN, LOW);
-  noTone(BUZZER_PIN);
+  digitalWrite(BUZZER_PIN, LOW);
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -148,7 +151,7 @@ void sendData() {
   doc["gas"] = gasValue;
   doc["fire_detected"] = fireDetectedCurrent;
   doc["fire_alarm_silenced"] = fireAlarmSilenced;
-  doc["fire_alarm_active"] = fireDetectedCurrent && !fireAlarmSilenced;
+  doc["fire_alarm_active"] = fireAlarmActive;
 
   String json;
   serializeJson(doc, json);
@@ -248,25 +251,28 @@ bool configDevices(String device, bool active, int power) {
 }
 
 void updateFireAlarmState() {
+  unsigned long now = millis();
   bool fireDetected =
       digitalRead(FLAME_SENSOR_PIN) == (FLAME_SENSOR_ACTIVE_LOW ? LOW : HIGH);
 
-  if (fireDetected && !fireDetectedCurrent) {
+  if (fireDetected && !fireDetectedCurrent && !fireAlarmTimerActive) {
     fireAlarmSilenced = false;
-  } else if (!fireDetected) {
-    fireAlarmSilenced = false;
+    fireAlarmStartedMs = now;
+    fireAlarmTimerActive = true;
   }
   fireDetectedCurrent = fireDetected;
 
-  bool shouldSound = fireDetectedCurrent && !fireAlarmSilenced;
+  if (fireAlarmTimerActive &&
+      now - fireAlarmStartedMs >= FIRE_ALARM_DURATION_MS) {
+    fireAlarmTimerActive = false;
+  }
+
+  fireAlarmActive = fireAlarmTimerActive && !fireAlarmSilenced;
+  bool shouldSound = fireAlarmActive;
   if (shouldSound == buzzerSounding) {
     return;
   }
-  if (shouldSound) {
-    tone(BUZZER_PIN, FIRE_ALARM_FREQUENCY_HZ);
-  } else {
-    noTone(BUZZER_PIN);
-  }
+  digitalWrite(BUZZER_PIN, shouldSound ? HIGH : LOW);
   buzzerSounding = shouldSound;
 }
 

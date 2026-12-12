@@ -3,9 +3,7 @@ from pathlib import Path
 import cv2
 from ultralytics import YOLO
 
-# =========================================================
-# CONFIG
-# =========================================================
+# Cấu hình
 
 MODEL_PATH = Path("models/best_obj.pt")
 
@@ -20,18 +18,14 @@ CONFIDENCE = 0.50
 IMAGE_SIZE = 640
 
 
-# =========================================================
-# SETUP
-# =========================================================
+# Thiết lập
 
 LABEL_DIR.mkdir(parents=True, exist_ok=True)
 
 PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
 
-# =========================================================
-# LOAD MODEL
-# =========================================================
+# Tải mô hình
 
 print("=" * 60)
 print("ChickenCareAI - Auto Pre-Label")
@@ -50,9 +44,7 @@ model = YOLO(str(MODEL_PATH))
 print("Model loaded!")
 
 
-# =========================================================
-# FIND IMAGES
-# =========================================================
+# Tìm ảnh
 
 extensions = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -70,9 +62,7 @@ if not images:
     raise SystemExit
 
 
-# =========================================================
-# STATISTICS
-# =========================================================
+# Thống kê
 
 total_images = 0
 
@@ -81,17 +71,13 @@ total_detections = 0
 no_detection = 0
 
 
-# =========================================================
-# PROCESS
-# =========================================================
+# Xử lý
 
 for index, image_path in enumerate(images, start=1):
 
     print(f"\n[{index}/{len(images)}] " f"{image_path.name}")
 
-    # -----------------------------------------------------
-    # YOLO INFERENCE
-    # -----------------------------------------------------
+    # Dự đoán YOLO
 
     results = model.predict(
         source=str(image_path), conf=CONFIDENCE, imgsz=IMAGE_SIZE, verbose=False
@@ -101,15 +87,11 @@ for index, image_path in enumerate(images, start=1):
 
     total_images += 1
 
-    # -----------------------------------------------------
-    # IMAGE SIZE
-    # -----------------------------------------------------
+    # Kích thước ảnh
 
     image_height, image_width = result.orig_shape
 
-    # -----------------------------------------------------
-    # NO DETECTION
-    # -----------------------------------------------------
+    # Không phát hiện
 
     if result.boxes is None or len(result.boxes) == 0:
 
@@ -123,9 +105,7 @@ for index, image_path in enumerate(images, start=1):
 
         continue
 
-    # -----------------------------------------------------
-    # DETECTIONS
-    # -----------------------------------------------------
+    # Phát hiện
 
     label_lines = []
 
@@ -137,9 +117,7 @@ for index, image_path in enumerate(images, start=1):
 
         x1, y1, x2, y2 = box.xyxy[0].tolist()
 
-        # -------------------------------------------------
-        # XYXY → YOLO
-        # -------------------------------------------------
+        # Chuyển XYXY sang YOLO
 
         center_x = ((x1 + x2) / 2) / image_width
 
@@ -157,9 +135,7 @@ for index, image_path in enumerate(images, start=1):
             f"{height:.6f}"
         )
 
-    # -----------------------------------------------------
-    # SAVE LABEL
-    # -----------------------------------------------------
+    # Lưu nhãn
 
     label_path = LABEL_DIR / f"{image_path.stem}.txt"
 
@@ -174,9 +150,7 @@ for index, image_path in enumerate(images, start=1):
     print(f"  Detected : {detected}")
 
 
-# =========================================================
-# SUMMARY
-# =========================================================
+# Tổng kết
 
 print("\n" + "=" * 60)
 

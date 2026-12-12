@@ -2,9 +2,7 @@ from pathlib import Path
 import shutil
 import yaml
 
-# =========================================================
-# CONFIG
-# =========================================================
+# Cấu hình
 
 SOURCE_IMAGES = Path("datasets/prelabel/images")
 
@@ -17,18 +15,14 @@ IMAGE_OUTPUT = OUTPUT_DIR / "images" / "train"
 LABEL_OUTPUT = OUTPUT_DIR / "labels" / "train"
 
 
-# =========================================================
-# CREATE DIRECTORIES
-# =========================================================
+# Tạo thư mục
 
 IMAGE_OUTPUT.mkdir(parents=True, exist_ok=True)
 
 LABEL_OUTPUT.mkdir(parents=True, exist_ok=True)
 
 
-# =========================================================
-# COPY IMAGES + LABELS
-# =========================================================
+# Sao chép ảnh và nhãn
 
 image_extensions = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -44,17 +38,13 @@ for image_path in images:
 
     label_path = SOURCE_LABELS / f"{image_path.stem}.txt"
 
-    # -----------------------------------------------------
-    # IMAGE
-    # -----------------------------------------------------
+    # Ảnh
 
     shutil.copy2(image_path, IMAGE_OUTPUT / image_path.name)
 
     copied_images += 1
 
-    # -----------------------------------------------------
-    # LABEL
-    # -----------------------------------------------------
+    # Nhãn
 
     if label_path.exists():
 
@@ -67,9 +57,7 @@ for image_path in images:
         print(f"WARNING: Missing label " f"for {image_path.name}")
 
 
-# =========================================================
-# CREATE data.yaml
-# =========================================================
+# Tạo data.yaml
 
 data = {"path": "./", "train": "images/train", "names": {0: "chicken"}}
 
@@ -82,9 +70,7 @@ with open(yaml_path, "w", encoding="utf-8") as file:
     yaml.dump(data, file, sort_keys=False)
 
 
-# =========================================================
-# SUMMARY
-# =========================================================
+# Tổng kết
 
 print("=" * 60)
 
